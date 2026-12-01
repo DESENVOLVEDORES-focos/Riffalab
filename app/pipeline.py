@@ -316,16 +316,15 @@ def processar_resultado(
         # 6) organização / deduplicação
         _emitir(progresso, 96, "organizando o arquivo…")
         base = config.pasta_saida
-        template = str(config.get("template_organizacao") or "{artista}/{titulo}.mp3")
-        alvo = organizer.caminho_destino(base, template, meta)
+        # O destino escolhido é a própria raiz de saída, sem subpastas por
+        # artista/álbum, mesmo para preferências antigas de organização.
+        alvo = organizer.caminho_destino(base, "{titulo}.mp3", meta)
         tamanho = mp3_temp.stat().st_size
-        alvo, situacao = organizer.resolver_conflito(alvo, tamanho, mp3_temp)
-
-        if situacao == "duplicado" and not config.get("sobrescrever"):
+        alvo, situacao = organizer.salvar_sem_sobrescrever(mp3_temp, alvo)
+        if situacao == "duplicado":
             relatorio.update({"ok": True, "duplicado": True, "caminho": str(alvo),
-                              "mensagem": "arquivo já existia (nada foi sobrescrito)"})
+                              "mensagem": "arquivo idêntico já existia (nada foi sobrescrito)"})
         else:
-            organizer.mover(mp3_temp, alvo)
             mp3_temp = None
             relatorio.update({"ok": True, "duplicado": False, "caminho": str(alvo)})
 

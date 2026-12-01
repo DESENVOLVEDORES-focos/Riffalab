@@ -1258,8 +1258,8 @@ class Interface(unittest.TestCase):
                 self.assertEqual(self.janela.fila.pendentes, 0)
                 jobs = list(self.janela.fila.jobs.values())
                 self.assertEqual([j['status'] for j in jobs], ['finalizado', 'erro'])
-                self.assertTrue((pasta_saida / 'Artista' / 'Primeira.mp3').is_file())
-                self.assertFalse((pasta_saida / 'Artista' / 'Segunda.mp3').exists())
+                self.assertTrue((pasta_saida / 'Primeira.mp3').is_file())
+                self.assertFalse((pasta_saida / 'Segunda.mp3').exists())
                 shutil.copyfile(origem, self.base / 'falta.wav')
                 linha = pagina.linhas[jobs[1]['id']]
                 self.assertFalse(linha.btn_tentar.isHidden())
@@ -1271,7 +1271,7 @@ class Interface(unittest.TestCase):
                 self.assertEqual(self.janela.fila.pendentes, 0)
                 tentativa = list(self.janela.fila.jobs.values())[-1]
                 self.assertEqual(tentativa['status'], 'finalizado', tentativa)
-                destino = pasta_saida / 'Artista' / 'Segunda.mp3'
+                destino = pasta_saida / 'Segunda.mp3'
                 self.assertTrue(destino.is_file())
                 self.assertEqual(str(ID3(str(destino))['TALB']), 'Disco')
                 self.assertFalse(ID3(str(destino)).getall('APIC'))
@@ -1828,6 +1828,17 @@ class Interface(unittest.TestCase):
         adicionar.assert_not_called()
         self.assertIn(linha, d.selecoes)
         self.assertEqual(invalido.read_text(), 'arquivo intocado')
+
+    def test_configuracao_informa_saida_na_raiz_mesmo_com_modelo_antigo(self):
+        tela = self.janela.pagina_config
+        self.cfg.dados['template_organizacao'] = '{artista}/{album}/{titulo}.mp3'
+        self.assertEqual(tela.combo_modelo.currentData(), '{titulo}.mp3')
+        self.assertFalse(tela.combo_modelo.isEnabled())
+        destino = self.base / 'USB'
+        tela.campo_saida.setText(str(destino))
+        tela.salvar()
+        self.assertEqual(self.cfg.pasta_saida, destino)
+        self.assertEqual(self.cfg.get('template_organizacao'), '{artista}/{album}/{titulo}.mp3')
 
     def test_configuracoes_saida_cookies_groq_e_verificacao_de_ferramentas(self):
         from app import tools

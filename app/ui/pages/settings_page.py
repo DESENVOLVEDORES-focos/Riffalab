@@ -23,12 +23,7 @@ from ..theme import PALETA, PALETA_ORIGINAL, alfa, CHAVES_CORES, cores_do_config
 from ..widgets.result_card import Chip
 
 MODELOS_ORGANIZACAO = [
-    ("{artista}/{titulo}.mp3", "Artista/Título.mp3"),
-    ("{artista}/{artista} - {titulo}.mp3", "Artista/Artista - Título.mp3"),
-    ("{artista}/{album}/{faixa} {titulo}.mp3", "Artista/Álbum/01 Título.mp3"),
-    ("{artista}/{album}/{artista} - {titulo}.mp3", "Artista/Álbum/Artista - Título.mp3"),
-    ("{genero}/{artista} - {titulo}.mp3", "Gênero/Artista - Título.mp3"),
-    ("{titulo}.mp3", "Tudo solto na pasta"),
+    ("{titulo}.mp3", "Diretamente na pasta de saída (sem subpastas)"),
 ]
 
 MODOS_MP3 = [
@@ -732,6 +727,8 @@ class SettingsPage(QWidget):
         idx = max(0, self.combo_modelo.findData(atual))
         self.combo_modelo.setCurrentIndex(idx)
         self.combo_modelo.setMinimumWidth(340)
+        self.combo_modelo.setEnabled(False)
+        self.combo_modelo.setToolTip("Todos os novos MP3s ficam diretamente na pasta escolhida acima.")
         linha2.addWidget(self.combo_modelo, 1)
         extra_layout.addLayout(linha2)
 
@@ -759,9 +756,9 @@ class SettingsPage(QWidget):
         extra_layout.addLayout(linha3)
         self._modo_mudou()
 
-        self.chk_sobrescrever = QCheckBox("Sobrescrever arquivos existentes (padrão: não)")
-        self.chk_sobrescrever.setChecked(bool(self.config.get("sobrescrever")))
-        extra_layout.addWidget(self.chk_sobrescrever)
+        aviso_nomes = QLabel("MP3s de mesmo nome não são sobrescritos: arquivos diferentes recebem um número.")
+        aviso_nomes.setWordWrap(True)
+        extra_layout.addWidget(aviso_nomes)
 
     def _modo_mudou(self, *_args) -> None:
         personalizado = self.combo_modo.currentData() == "personalizada"

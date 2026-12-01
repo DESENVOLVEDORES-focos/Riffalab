@@ -138,3 +138,48 @@ def tamanho_pasta(pasta: Path, extensoes=(".mp3", ".flac", ".m4a")) -> int:
             except OSError:
                 pass
     return total
+
+
+def salvar_sem_sobrescrever(origem: Path, destino: Path) -> Tuple[Path, str]:
+    """Copia para o primeiro nome livre com criação exclusiva, sem sobrescrever.
+
+    A cópia funciona mesmo entre discos diferentes. Se não terminar, o arquivo
+    parcial criado por esta chamada é removido e a origem permanece intacta.
+    """
+    import shutil
+    origem, destino = Path(origem), Path(destino)
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    tamanho = origem.stat().st_size
+    for numero in range(1, 100000):
+        alvo = destino if numero == 1 else destino.with_name(f'{destino.stem} ({numero}){destino.suffix}')
+        try:
+            saida = alvo.open('xb')
+        except FileExistsError:
+            # Somente um arquivo regular idêntico é reaproveitado; pastas e
+            # links, ou arquivos que não possam ser lidos, não são tocados.
+            try:
+                if not alvo.is_symlink() and alvo.is_file() and alvo.stat().st_size == tamanho:
+                    with origem.open('rb') as novo, alvo.open('rb') as existente:
+                        while True:
+                            a, b = novo.read(1024 * 1024), existente.read(1024 * 1024)
+                            if a != b:
+                                break
+                            if not a:
+                                return alvo, 'duplicado'
+            except OSError:
+                pass
+            continue
+        try:
+            with saida, origem.open('rb') as entrada:
+                shutil.copyfileobj(entrada, saida, length=1024 * 1024)
+                saida.flush()
+        except BaseException:
+            alvo.unlink(missing_ok=True)
+            raise
+        # O arquivo final já foi fechado antes de liberar o temporário.
+        try:
+            origem.unlink()
+        except OSError:
+            pass  # a limpeza do diretório temporário é feita pelo pipeline
+        return alvo, 'novo' if numero == 1 else 'renomeado'
+    raise OSError('Não foi encontrado um nome livre para salvar o MP3.')

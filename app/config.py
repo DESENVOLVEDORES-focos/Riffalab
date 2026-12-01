@@ -21,7 +21,7 @@ from typing import Any, Dict
 
 APP_NOME = "RiffLab"
 APP_SUB = "pesquisa · qualidade · metadados"
-APP_VERSAO = "0.11.7"
+APP_VERSAO = "0.11.8"
 
 # ------------------------------------------------------------------ caminhos
 def _raiz() -> Path:
@@ -51,7 +51,7 @@ PADROES: Dict[str, Any] = {
     # saída
     "pasta_saida": str(PASTA_DOWNLOADS),
     "pasta_verificar_baixados": "",     # opcional, além da pasta de saída
-    "template_organizacao": "{artista}/{titulo}.mp3",   # ou {artista}/{album}/{faixa} {titulo}.mp3
+    "template_organizacao": "{titulo}.mp3",   # legado; os downloads são salvos diretamente no destino
     "sobrescrever": False,
     # conversão — controles simples (§5 e §12 da proposta)
     "qualidade_mp3": "automatica",     # automatica | alta | personalizada

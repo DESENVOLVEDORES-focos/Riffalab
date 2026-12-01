@@ -183,7 +183,7 @@ class Metadados(unittest.TestCase):
         subprocess.run(['ffmpeg','-v','error','-y','-f','lavfi','-i',
                         'sine=frequency=440:duration=1.2',str(origem)], check=True)
         self.cfg.dados.update(pasta_saida=str(self.base/'saida'), ia_ativa=False)
-        destino = self.base/'saida'/'Banda Certa'/'Título Correto.mp3'
+        destino = self.base/'saida'/'Título Correto.mp3'
         destino.parent.mkdir(parents=True)
         destino.write_bytes(b'arquivo antigo do usuario')
         antes = hashlib.sha256(destino.read_bytes()).hexdigest()
@@ -200,7 +200,7 @@ class Metadados(unittest.TestCase):
                                                fonte=FonteBibliotecaLocal(self.cfg), preparacao=prep)
         self.assertTrue(res['ok'], res)
         self.assertEqual(Path(res['caminho']).relative_to(self.base/'saida'),
-                         Path('Banda Certa')/'Título Correto (2).mp3')
+                         Path('Título Correto (2).mp3'))
         self.assertEqual(hashlib.sha256(destino.read_bytes()).hexdigest(), antes)
         tags = ID3(res['caminho'])
         self.assertEqual(str(tags['TIT2']), 'Título Correto')

@@ -81,7 +81,7 @@ class NovosFluxos(unittest.TestCase):
                                                          preparacao=prep)
             self.assertTrue(resultado['ok'], resultado)
             self.assertEqual(Path(resultado['caminho']).relative_to(base / 'saida'),
-                             Path('Artista certo') / 'Título certo.mp3')
+                             Path('Título certo.mp3'))
             tags = ID3(resultado['caminho'])
             self.assertEqual((str(tags['TIT2']), str(tags['TPE1']), str(tags['TALB'])),
                              ('Título certo', 'Artista certo', 'Álbum certo'))

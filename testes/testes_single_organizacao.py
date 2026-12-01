@@ -32,10 +32,10 @@ class Organizacao(unittest.TestCase):
     def test_novo_padrao_e_nome_do_arquivo(self):
         with tempfile.TemporaryDirectory() as d:
             cfg = Config(Path(d) / 'config.json')
-            self.assertEqual(cfg.get('template_organizacao'), '{artista}/{titulo}.mp3')
+            self.assertEqual(cfg.get('template_organizacao'), '{titulo}.mp3')
             meta = TrackMeta(titulo='War Pigs', artista='Black Sabbath', album='Paranoid')
             self.assertEqual(aplicar_template(cfg.get('template_organizacao'), meta),
-                             'Black Sabbath/War Pigs.mp3')
+                             'War Pigs.mp3')
 
 
 class CapasDeSingle(unittest.TestCase):

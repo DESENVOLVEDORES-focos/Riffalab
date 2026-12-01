@@ -72,7 +72,8 @@ class FluxoLote(unittest.TestCase):
             imagem.write_bytes((Path(__file__).resolve().parents[1] / 'docs' / 'tela-pesquisa.png').read_bytes())
             cfg = Config(base / 'config.json')
             cfg.dados.update(pasta_saida=str(base / 'saida'), gravar_tags=False,
-                             incorporar_capa=False, ia_ativa=False)
+                             incorporar_capa=False, ia_ativa=False,
+                             template_organizacao='{artista}/{album}/{titulo}.mp3', sobrescrever=True)
             fmt = AudioFormat(codec='wav', url=str(wav), lossless=True)
             fonte = FonteBibliotecaLocal(cfg)
             for titulo, capa in [('Com capa', CoverResult(caminho=str(imagem), fonte='teste')),
@@ -88,7 +89,7 @@ class FluxoLote(unittest.TestCase):
                 tags = ID3(res['caminho'])
                 self.assertEqual(str(tags['TIT2']), titulo)
                 self.assertEqual(str(tags['TALB']), 'Álbum de teste')
-                self.assertEqual(Path(res['caminho']).relative_to(base / 'saida'), Path('Artista') / (titulo + '.mp3'))
+                self.assertEqual(Path(res['caminho']).relative_to(base / 'saida'), Path(titulo + '.mp3'))
                 self.assertEqual(str(tags['COMM:RiffLab:eng']), 'RiffLab')
                 self.assertEqual(str(tags['TXXX:RiffLab:id']), titulo)
                 from app.arquivos_baixados import conferir
@@ -109,6 +110,33 @@ class FluxoLote(unittest.TestCase):
                                 'capa': CoverResult(), 'ident': None})
             self.assertTrue(res['ok'], res)
             self.assertFalse(ID3(res['caminho']).getall('APIC'))
+
+    @unittest.skipUnless(shutil.which('ffmpeg'), 'ffmpeg não disponível')
+    def test_saida_na_raiz_respeita_disco_escolhido_e_nao_sobrescreve(self):
+        from mutagen.id3 import ID3
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            wav = base / 'audio.wav'
+            subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i',
+                            'sine=frequency=440:duration=1', str(wav)], check=True)
+            destino = base / 'USB'; destino.mkdir()
+            anterior = destino / 'November Rain.mp3'; anterior.write_bytes(b'arquivo existente')
+            subpasta = destino / "Guns N' Roses"; subpasta.mkdir()
+            outra = subpasta / 'Paradise City.mp3'; outra.write_bytes(b'nao mover')
+            cfg = Config(base / 'config.json')
+            cfg.dados.update(pasta_saida=str(destino), template_organizacao='{artista}/{album}/{titulo}.mp3',
+                             sobrescrever=True, ia_ativa=False)
+            fmt = AudioFormat(codec='wav', url=str(wav), lossless=True)
+            r = TrackResult('id', 'biblioteca_local', 'November Rain', "Guns N' Roses", formatos=[fmt])
+            prep = {'meta': TrackMeta(titulo='November Rain', artista="Guns N' Roses", album='Use Your Illusion I'),
+                    'capa': CoverResult(), 'ident': None}
+            with patch.object(pipeline, 'PASTA_TEMP', base / 'temp'):
+                resultado = pipeline.processar_resultado(r, cfg, fonte=FonteBibliotecaLocal(cfg), preparacao=prep)
+            self.assertTrue(resultado['ok'], resultado)
+            self.assertEqual(Path(resultado['caminho']), destino / 'November Rain (2).mp3')
+            self.assertEqual(anterior.read_bytes(), b'arquivo existente')
+            self.assertEqual(outra.read_bytes(), b'nao mover')
+            self.assertEqual(str(ID3(resultado['caminho'])['TIT2']), 'November Rain')
 
     @unittest.skipUnless(shutil.which('ffmpeg'), 'ffmpeg não disponível')
     def test_sem_capa_nao_conclui_se_remocao_falha_ou_apic_continua(self):
@@ -137,7 +165,7 @@ class FluxoLote(unittest.TestCase):
                      patch.object(pipeline.tagging, 'remover_capa', side_effect=remocao):
                     res = pipeline.processar_resultado(r, cfg, fonte=fonte, preparacao=prep)
                 self.assertFalse(res['ok'], res)
-                self.assertFalse((base / 'saida' / 'Artista' / 'Música.mp3').exists())
+                self.assertFalse((base / 'saida' / 'Música.mp3').exists())
                 self.assertEqual(origem.read_bytes(), original)
                 self.assertTrue(ID3(str(origem)).getall('APIC'))
 

@@ -600,7 +600,8 @@ class Interface(unittest.TestCase):
                 kwargs['ao_resultado'](dados)
 
         with patch.object(busca._fontes_obj['ytdlp'], 'disponivel', return_value=(True, '')), \
-             patch.object(search_page.EXECUTOR_GLOBAL, 'rodar', side_effect=roda):
+             patch.object(search_page.EXECUTOR_GLOBAL, 'rodar', side_effect=roda), \
+             patch.object(downloads_page.EXECUTOR_FORMATOS, 'rodar', side_effect=lambda fn, resultado, config, **kw: kw['ao_resultado'](resultado)):
             busca.btn_buscar.click()
             self.assertEqual(len(busca.cards), 2)
             chamada = rodadas[0][2]
@@ -727,7 +728,7 @@ class Interface(unittest.TestCase):
             busca.cards[0].check.setChecked(True)
             with patch.object(self.janela.toast, 'mostrar') as toast:
                 busca.cards[0].btn_processar.click()
-                self.assertIn('Identificando antes do download', toast.call_args.args[0])
+                self.assertIn('Identificando e consultando formatos', toast.call_args.args[0])
                 self.assertIs(self.janela.pilha.currentWidget(), busca)
                 self.assertEqual(len(self.janela.pagina_downloads.selecoes), 1)
                 self.assertEqual(len(self.janela.fila.jobs), 0)
@@ -838,62 +839,127 @@ class Interface(unittest.TestCase):
             self.assertFalse(pagina._formatos_ativos)
             self.assertIn('falha', segundo.estado_formatos.text())
 
-    def test_identificacao_antes_de_exibir_persiste_limita_e_continua_apos_falha(self):
-        from app.models import CoverResult, TrackMeta, TrackResult
+    def test_identificacao_e_formatos_antes_de_exibir_com_fila_e_falhas(self):
+        from copy import deepcopy
+        from app.models import AudioFormat, CoverResult, TrackMeta, TrackResult
         from app.ui.pages import downloads_page
         pagina = self.janela.pagina_downloads
-        tarefas = []
-        def agendar(fn, *args, **kwargs):
-            tarefas.append((fn, args, kwargs))
-        with patch.object(downloads_page.EXECUTOR_GLOBAL, 'rodar', side_effect=agendar):
+        tarefas, formatos = [], []
+        with patch.object(downloads_page.EXECUTOR_GLOBAL, 'rodar', side_effect=lambda *a, **k: tarefas.append((a, k))), \
+             patch.object(downloads_page.EXECUTOR_FORMATOS, 'rodar', side_effect=lambda *a, **k: formatos.append((a, k))):
             for n in range(3):
                 r = TrackResult(str(n), 'ytdlp', 'Original', 'Canal')
-                self.assertTrue(pagina.adicionar_selecao({'resultado': r}, identificar=True))
+                self.assertTrue(pagina.adicionar_selecao({'resultado': r, 'formato': AudioFormat(format_id='bestaudio')}, identificar=True))
             self.assertEqual(len(tarefas), 2)
+            self.assertEqual(len(formatos), 0)
             self.assertTrue(all(x.isHidden() for x in pagina.selecoes))
             self.assertIn('3 identificando', pagina.resumo.text())
             self.assertFalse(pagina.btn_baixar.isEnabled())
-            armazenado = self.banco.ler_estado('downloads_selecionados')
-            self.assertTrue(all(x['identificacao_pendente'] for x in armazenado))
             self.assertFalse(pagina.adicionar_selecao({'resultado': r}, identificar=True))
-            tarefas[0][2]['ao_resultado']({'meta': TrackMeta(titulo='Identificada', artista='Artista',
-                              album='Disco', ano=2000, faixa=3), 'ident': None,
-                              'capa': CoverResult(), 'capa_pendente': True})
+            tarefas[0][1]['ao_resultado']({'meta': TrackMeta(titulo='Identificada', artista='Artista', album='Disco', ano=2000, faixa=3),
+                                        'ident': None, 'capa': CoverResult(), 'capa_pendente': True})
             self.assertEqual(len(tarefas), 3)
-            self.assertFalse(pagina.selecoes[0].isHidden())
-            self.assertIn('Disco', pagina.selecoes[0].detalhes.text())
+            self.assertEqual(len(formatos), 1)
+            self.assertTrue(pagina.selecoes[0].isHidden())
+            self.assertTrue(self.banco.ler_estado('downloads_selecionados')[0]['identificacao_pendente'])
+            tarefas[1][1]['ao_erro']('falha simulada')
+            tarefas[2][1]['ao_erro']('falha simulada')
+            self.assertEqual(len(formatos), 1)  # uma consulta por vez
+            detalhado = deepcopy(pagina.selecoes[0].pedido['resultado'])
+            detalhado.formatos = [AudioFormat(codec='opus', format_id='251'), AudioFormat(codec='aac', format_id='140')]
+            formatos[0][1]['ao_resultado'](detalhado)
+            self.assertEqual(len(formatos), 2)
+            primeiro = pagina.selecoes[0]
+            self.assertFalse(primeiro.isHidden())
+            self.assertTrue(primeiro.btn_comparar_formatos.isEnabled())
+            self.assertEqual(primeiro.pedido['formato'].format_id, 'bestaudio')
+            self.assertIn('2 formato(s)', primeiro.estado_formatos.text())
             armazenado = self.banco.ler_estado('downloads_selecionados')
             self.assertFalse(armazenado[0]['identificacao_pendente'])
             self.assertEqual(armazenado[0]['preparacao']['meta']['faixa'], 3)
-            tarefas[1][2]['ao_erro']('falha simulada')
+            self.assertEqual(len(armazenado[0]['pedido']['resultado']['formatos']), 2)
+            caixa = Mock()
+            caixa.exec.return_value = QDialog.Accepted
+            caixa.formato_selecionado.return_value = detalhado.formatos[1]
+            with patch.object(downloads_page, 'DialogoFormatos', return_value=caixa):
+                primeiro.btn_comparar_formatos.click()
+            self.assertEqual(primeiro.pedido['formato'].format_id, '140')
+            formatos[1][1]['ao_erro']('sem rede')
             self.assertFalse(pagina.selecoes[1].isHidden())
-            self.assertIn('Não foi possível', pagina.selecoes[1].detalhes.text())
-            tarefas[2][2]['ao_erro']('falha simulada')
+            self.assertIn('sem rede', pagina.selecoes[1].estado_formatos.text())
+            self.assertEqual(len(formatos), 3)
+            formatos[2][1]['ao_erro']('sem rede')
             with patch.object(downloads_page, 'preparar_musica', side_effect=AssertionError('não repetir IA')), \
                  patch.object(downloads_page.QMessageBox, 'question', return_value=QMessageBox.Yes):
                 pagina._preparar_sem_capa()
-            self.assertFalse(pagina.selecoes[0].preparacao['capa_pendente'])
-            self.assertEqual(pagina.selecoes[0].preparacao['meta'].album, 'Disco')
+            self.assertFalse(primeiro.preparacao['capa_pendente'])
+            self.assertEqual(primeiro.preparacao['meta'].album, 'Disco')
 
-    def test_pendente_restaurado_retorna_para_identificacao(self):
+    def test_remover_item_oculto_em_consulta_automatica_libera_proxima(self):
         from app.models import TrackResult
         from app.ui.pages import downloads_page
         pagina = self.janela.pagina_downloads
-        tarefas = []
-        with patch.object(downloads_page.EXECUTOR_GLOBAL, 'rodar', side_effect=lambda *a, **k: tarefas.append(k)):
+        ia, formatos = [], []
+        with patch.object(downloads_page.EXECUTOR_GLOBAL, 'rodar', side_effect=lambda *a, **k: ia.append(k)), \
+             patch.object(downloads_page.EXECUTOR_FORMATOS, 'rodar', side_effect=lambda *a, **k: formatos.append(k)):
+            for uid in ('primeiro', 'segundo'):
+                pagina.adicionar_selecao({'resultado': TrackResult(uid, 'ytdlp', uid)}, identificar=True)
+            ia[0]['ao_erro']('offline'); ia[1]['ao_erro']('offline')
+            primeiro, segundo = pagina.selecoes
+            self.assertEqual(len(formatos), 1)
+            pagina._remover_selecao(primeiro)
+            formatos[0]['ao_erro']('tardio')
+            self.assertEqual(len(formatos), 2)
+            formatos[1]['ao_erro']('falha')
+            self.assertFalse(segundo.isHidden())
+            self.assertEqual([x.pedido['resultado'].uid for x in pagina.selecoes], ['segundo'])
+
+    def test_pendente_restaurado_retorna_para_identificacao_e_formatos(self):
+        from app.models import TrackResult
+        from app.ui.pages import downloads_page
+        pagina = self.janela.pagina_downloads
+        tarefas, formatos = [], []
+        with patch.object(downloads_page.EXECUTOR_GLOBAL, 'rodar', side_effect=lambda *a, **k: tarefas.append(k)), \
+             patch.object(downloads_page.EXECUTOR_FORMATOS, 'rodar', side_effect=lambda *a, **k: formatos.append(k)):
             pagina.adicionar_selecao({'resultado': TrackResult('a', 'ytdlp', 'Faixa', 'Artista')}, identificar=True)
             registro = self.banco.ler_estado('downloads_selecionados')[0]
             self.assertTrue(registro['identificacao_pendente'])
-            # Simula reinício a partir do registro salvo, sem limpar o banco.
             outra = downloads_page.DownloadsPage(self.cfg, self.janela.fila)
             self.app.processEvents()
             self.assertTrue(outra.selecoes[0].isHidden())
             self.assertEqual(len(tarefas), 2)
             tarefas[1]['ao_erro']('offline')
+            self.assertTrue(outra.selecoes[0].identificacao_pendente)
+            self.assertTrue(outra.selecoes[0].isHidden())
+            formatos[0]['ao_erro']('offline')
             self.assertFalse(outra.selecoes[0].identificacao_pendente)
+            self.assertFalse(outra.selecoes[0].isHidden())
+            self.assertIn('offline', outra.selecoes[0].estado_formatos.text())
             outra._encerrando = True
             outra.deleteLater()
         pagina._identificacoes_ativas.clear()
+
+    def test_formatos_automaticos_esperam_consulta_manual_e_seguem_apos_remocao(self):
+        from app.models import TrackResult
+        from app.ui.pages import downloads_page
+        pagina = self.janela.pagina_downloads
+        tarefas, formatos = [], []
+        with patch.object(downloads_page.EXECUTOR_GLOBAL, 'rodar', side_effect=lambda *a, **k: tarefas.append(k)), \
+             patch.object(downloads_page.EXECUTOR_FORMATOS, 'rodar', side_effect=lambda *a, **k: formatos.append(k)):
+            pagina.adicionar_selecao({'resultado': TrackResult('manual', 'ytdlp', 'Manual')})
+            manual = pagina.selecoes[0]
+            pagina._verificar_formatos(manual)
+            pagina.adicionar_selecao({'resultado': TrackResult('auto', 'ytdlp', 'Automático')}, identificar=True)
+            auto = pagina.selecoes[1]
+            tarefas[0]['ao_erro']('sem IA')
+            self.assertEqual(len(formatos), 1)
+            self.assertTrue(auto.isHidden())
+            pagina._remover_selecao(manual)
+            formatos[0]['ao_erro']('retorno tardio')
+            self.assertEqual(len(formatos), 2)
+            self.assertTrue(auto.consultando_formatos)
+            formatos[1]['ao_erro']('sem formatos')
+            self.assertFalse(auto.isHidden())
 
     def test_marcados_de_resultado_filtrado_e_limpar(self):
         from app.models import TrackResult

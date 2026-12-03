@@ -1,8 +1,10 @@
+> **Versão 0.11.9:** ao adicionar músicas, formatos são consultados automaticamente antes da exibição em Downloads; o resumo da IA permanece visível durante a edição. Veja [COMECE-AQUI.md](COMECE-AQUI.md).
+
 > **Versão 0.11.8:** novos MP3s são salvos diretamente na pasta de saída, sem subpastas por artista ou álbum. Veja [COMECE-AQUI.md](COMECE-AQUI.md).
 
 > **Versão 0.11.7:** corrija dados e capa de um MP3 existente em **Ver MP3 e capas**, com backup e sugestão opcional da IA. Veja [VISUALIZAR-MP3.md](VISUALIZAR-MP3.md).
 
-> **Versão 0.11.6:** a pesquisa não consulta mais os formatos dos vídeos; use **Verificar formatos** em Downloads somente quando desejar. Veja [CAPAS-MANUAIS.md](CAPAS-MANUAIS.md).
+> **Versão 0.11.6:** a pesquisa deixou de consultar os formatos dos vídeos encontrados (a versão 0.11.9 consulta automaticamente apenas os itens adicionados). Veja [CAPAS-MANUAIS.md](CAPAS-MANUAIS.md).
 
 > **Versão 0.11.5:** identificação automática em duas etapas antes da música aparecer em Downloads; Editar dados fica para correções. Veja [CAPAS-MANUAIS.md](CAPAS-MANUAIS.md).
 

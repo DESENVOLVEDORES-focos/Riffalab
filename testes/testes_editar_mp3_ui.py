@@ -120,6 +120,30 @@ class EditorMP3UI(unittest.TestCase):
         dialogo.reject()
         self.assertEqual(self.arquivo.read_bytes(), antes)
 
+    def test_editar_mp3_mantem_sugestao_visivel_ao_copiar_e_colar(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        dialogo = editar_mp3_dialog.DialogoEditarMP3(editar_mp3.abrir(self.arquivo), self.page)
+        dialogo.show()
+        ia = Identificacao(ok=True, titulo='Welcome to the Jungle', artista="Guns N' Roses",
+                            confianca=.95, creditos_album=['Nome comprido — produção'])
+        resposta = {'ident': ia, 'catalogo': {},
+                    'consulta': {'titulo': ia.titulo, 'artista': ia.artista}}
+        with patch.object(mp3_viewer_page.EXECUTOR_GLOBAL, 'rodar', side_effect=lambda fn, *a, **kw: kw['ao_resultado'](resposta)):
+            dialogo.btn_rever_ia.click()
+        texto = dialogo.lbl_resumo_revisao.text()
+        credito = 'Nome comprido — produção'
+        dialogo.lbl_resumo_revisao.setSelection(texto.index(credito), len(credito))
+        QTest.keyClick(dialogo.lbl_resumo_revisao, Qt.Key_C, Qt.ControlModifier)
+        campo = dialogo.campos['album']; campo.setFocus()
+        QTest.keyClick(campo, Qt.Key_A, Qt.ControlModifier)
+        QTest.keyClick(campo, Qt.Key_Backspace)
+        self.assertFalse(dialogo.area_resumo_revisao.isHidden())
+        QTest.keyClick(campo, Qt.Key_V, Qt.ControlModifier)
+        self.assertEqual(campo.text(), credito)
+        self.assertFalse(dialogo.area_resumo_revisao.isHidden())
+        dialogo.close()
+
     def test_sugestao_na_mesma_edicao_preserva_data_e_total_de_faixas(self):
         dialogo = editar_mp3_dialog.DialogoEditarMP3(editar_mp3.abrir(self.arquivo), self.page)
         ident = Identificacao(ok=True, titulo='Welcome to the Jungle', artista="Guns N' Roses", confianca=.95)

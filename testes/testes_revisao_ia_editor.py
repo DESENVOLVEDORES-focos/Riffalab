@@ -236,6 +236,29 @@ class RevisaoEditor(unittest.TestCase):
         self.assertIn('MusicBrainz + iTunes', self.dlg.lbl_revisao_ia.text())
         self.assertEqual(self.dlg.campos['artistas_participantes'].text(), '')
 
+    def test_copiar_sugestao_e_editar_qualquer_campo_nao_oculta_resumo(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        ia = ident(album='Disco', ano=2001, creditos_album=['Artista longo — piano'])
+        self.dlg.show()
+        self.responder(self.pedir(), ia, {})
+        self.assertFalse(self.dlg.area_resumo_revisao.isHidden())
+        texto = self.dlg.lbl_resumo_revisao.text()
+        credito = 'Artista longo — piano'
+        self.dlg.lbl_resumo_revisao.setSelection(texto.index(credito), len(credito))
+        QTest.keyClick(self.dlg.lbl_resumo_revisao, Qt.Key_C, Qt.ControlModifier)
+        self.assertEqual(self.app.clipboard().text(), credito)
+        for chave in ('album', 'artista_album', 'artistas_participantes', 'titulo', 'artista'):
+            campo = self.dlg.campos[chave]
+            campo.setFocus()
+            QTest.keyClick(campo, Qt.Key_A, Qt.ControlModifier)
+            QTest.keyClick(campo, Qt.Key_Backspace)
+            self.assertFalse(self.dlg.area_resumo_revisao.isHidden(), chave)
+            QTest.keyClick(campo, Qt.Key_V, Qt.ControlModifier)
+            self.assertEqual(campo.text(), 'Artista longo — piano')
+            self.assertEqual(self.dlg.lbl_resumo_revisao.text(), texto)
+            self.assertFalse(self.dlg.area_resumo_revisao.isHidden(), chave)
+
     def test_resultado_organizado_e_creditos_nao_viram_artistas_da_faixa(self):
         ia = ident(album='Disco', genero='Power ballad', ano=2001, faixa=3,
                    creditos_album=['Músico — piano', 'Produtor — produção'])

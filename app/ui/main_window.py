@@ -183,7 +183,7 @@ class MainWindow(QMainWindow):
                         for x in self.pagina_downloads.selecoes)
         adicionada = self.pagina_downloads.adicionar_selecao(dados, identificar=True)
         if adicionada and not dados.get("lote"):
-            mensagem = f"Identificando antes do download: {resultado.titulo}"
+            mensagem = f"Identificando e consultando formatos: {resultado.titulo}"
             self.statusBar().showMessage(mensagem)
             self.toast.mostrar(mensagem)
         self._sincronizar_contador()

@@ -12,7 +12,7 @@ Ao enviar músicas da pesquisa para Downloads, a seleção é salva antes de com
 
 A pesquisa não consulta mais a qualidade dos vídeos nem lista os formatos de cada resultado. Isso evita disparar verificações para todos os vídeos encontrados, inclusive nas pesquisas múltiplas e nos resultados filtrados. A ordem de pesquisa é por relevância, não por qualidade.
 
-Depois que uma música aparecer em **Downloads**, clique em **Verificar formatos** nessa música se quiser consultar suas opções. A consulta ocorre em segundo plano, uma música por vez. Quando terminar, clique em **Comparar formatos** e escolha o formato desejado. A escolha é salva e não altera os dados ou a capa. Se a consulta falhar, a escolha anterior é mantida e você pode tentar novamente. **Áudio automático** volta à escolha automática.
+Ao adicionar músicas a **Downloads**, o RiffLab identifica os dados e consulta automaticamente os formatos apenas dessas músicas, em segundo plano, uma música por vez. Cada música aparece depois das consultas. Clique em **Comparar formatos** para ver e escolher uma opção, ou mantenha o áudio automático. A escolha é salva e não altera os dados ou a capa. Se a consulta falhar, a escolha anterior é mantida e você pode tentar novamente. **Áudio automático** volta à escolha automática.
 
 A verificação é opcional. Sem selecionar um formato, o yt-dlp escolhe o melhor áudio disponível ao iniciar o download; o formato exato só será conhecido nesse momento. Os valores exibidos são informados pelas fontes, podem ser estimados e não comprovam a qualidade sonora. Uma escolha manual pode deixar de estar disponível na plataforma; nesse caso o aplicativo informa a falha em vez de trocar silenciosamente de formato.
 

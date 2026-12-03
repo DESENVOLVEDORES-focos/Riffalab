@@ -168,6 +168,7 @@ class LinhaSelecao(QFrame):
         self.preparacao = None
         self.identificacao_pendente = False
         self.identificando_ativo = False
+        self.formatos_automaticos_pendentes = False
         self.consultando_formatos = False
         self.setObjectName("cartao")
         layout = QHBoxLayout(self)
@@ -234,7 +235,8 @@ class LinhaSelecao(QFrame):
         self.estado_formatos.setText(texto + ((' · ' + mensagem) if mensagem else ''))
         self.btn_comparar_formatos.setEnabled(bool(self.pedido['resultado'].formatos) and not self.consultando_formatos)
         self.btn_verificar_formatos.setEnabled(not self.consultando_formatos)
-        self.btn_verificar_formatos.setText('Consultando…' if self.consultando_formatos else 'Verificar formatos')
+        self.btn_verificar_formatos.setText('Consultando…' if self.consultando_formatos else
+            'Consultar novamente' if self.pedido['resultado'].formatos else 'Verificar formatos')
         self.btn_formato_auto.setEnabled(not auto and not self.consultando_formatos)
 
     def definir_preparacao(self, preparacao: dict) -> None:
@@ -294,7 +296,7 @@ class DialogoEditarDados(QDialog):
         self.setMinimumWidth(460)
         raiz = QVBoxLayout(self)
         aviso = QLabel('Confira os dados: IA e catálogos podem errar. Título e artista definem '
-                       'o arquivo e a pasta. Antes de preparar, campos vazios serão procurados; '
+                       'o nome do arquivo. Antes de preparar, campos vazios serão procurados; '
                        'apagar um valor conhecido o remove. Depois de preparar, apagar um campo o deixa vazio. '
                        'Se mudar título, artista ou álbum, a capa escolhida será preservada '
                        'para você conferir novamente.')
@@ -336,7 +338,7 @@ class DialogoEditarDados(QDialog):
         self.lbl_resumo_revisao = QLabel('')
         self.lbl_resumo_revisao.setWordWrap(True)
         self.lbl_resumo_revisao.setTextFormat(Qt.PlainText)
-        self.lbl_resumo_revisao.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.lbl_resumo_revisao.setTextInteractionFlags(Qt.TextSelectableByMouse | Qt.TextSelectableByKeyboard)
         self.area_resumo_revisao = QScrollArea()
         self.area_resumo_revisao.setWidgetResizable(True)
         self.area_resumo_revisao.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
@@ -345,8 +347,8 @@ class DialogoEditarDados(QDialog):
         self.area_resumo_revisao.setWidget(self.lbl_resumo_revisao)
         self.area_resumo_revisao.hide()
         raiz.addWidget(self.area_resumo_revisao)
-        for chave in ('titulo', 'artista', 'album'):
-            self.campos[chave].textEdited.connect(lambda _texto: self.area_resumo_revisao.hide())
+        # Mantenha o resumo visível enquanto o usuário copia e cola os dados.
+        # Ele continua sendo uma sugestão da consulta anterior, não uma confirmação.
         botoes = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
         botoes.button(QDialogButtonBox.Save).setText('Salvar')
         botoes.button(QDialogButtonBox.Cancel).setText('Cancelar')
@@ -612,7 +614,7 @@ class DownloadsPage(QWidget):
         linha = LinhaSelecao(pedido)
         if identificar:
             linha.identificacao_pendente = True
-            linha.detalhes.setText('Identificando título, artista e metadados em segundo plano…')
+            linha.detalhes.setText('Identificando música e consultando formatos em segundo plano…')
             linha.btn_editar.setEnabled(False)
             linha.btn_capa.setEnabled(False)
             linha.hide()  # Só apresenta a música depois das consultas.
@@ -645,7 +647,8 @@ class DownloadsPage(QWidget):
         for linha in self.selecoes:
             if len(self._identificacoes_ativas) >= 2:
                 break
-            if not linha.identificacao_pendente or linha.identificando_ativo:
+            if (not linha.identificacao_pendente or linha.identificando_ativo
+                    or linha.formatos_automaticos_pendentes):
                 continue
             linha.identificando_ativo = True
             self._identificacoes_ativas.add(linha)
@@ -661,13 +664,13 @@ class DownloadsPage(QWidget):
                         dados['identificacao_aviso'] = ('Não foi possível identificar automaticamente. '
                             'Os dados da origem foram preservados; confira em Editar dados.')
                         dados['consulta_capa']['aviso'] = dados['identificacao_aviso']
-                    item.identificacao_pendente = False
-                    item.btn_editar.setEnabled(True)
-                    item.btn_capa.setEnabled(True)
-                    item.definir_preparacao(dados)
-                    item.show()
+                    # A música só aparece depois da identificação E da consulta
+                    # de formatos. O marcador persistido permanece pendente até lá.
+                    item.preparacao = dados
+                    item.formatos_automaticos_pendentes = True
                     if erro:
                         self.mensagem.emit('Identificação automática indisponível; confira os dados da música.')
+                    self._iniciar_formatos_automaticos()
                 self._iniciar_identificacoes()
             try:
                 EXECUTOR_GLOBAL.rodar(identificar_antes_de_download, linha.pedido['resultado'], self.config,
@@ -677,8 +680,16 @@ class DownloadsPage(QWidget):
             except Exception as exc:
                 finalizar(erro=str(exc))
 
-    def _verificar_formatos(self, linha: LinhaSelecao) -> None:
-        if self._encerrando or self._preparando or linha not in self.selecoes or linha.consultando_formatos:
+    def _iniciar_formatos_automaticos(self) -> None:
+        if self._encerrando or self._formatos_ativos:
+            return
+        for linha in self.selecoes:
+            if linha.formatos_automaticos_pendentes and not linha.consultando_formatos:
+                self._verificar_formatos(linha, automatico=True)
+                return
+
+    def _verificar_formatos(self, linha: LinhaSelecao, automatico: bool = False) -> None:
+        if self._encerrando or (self._preparando and not automatico) or linha not in self.selecoes or linha.consultando_formatos:
             return
         if self._formatos_ativos:
             self.mensagem.emit('Aguarde a consulta de formatos atual antes de iniciar outra.')
@@ -690,7 +701,10 @@ class DownloadsPage(QWidget):
 
         def finalizar(resultado=None, erro=''):
             self._formatos_ativos.discard(linha)
-            if self._encerrando or linha not in self.selecoes:
+            if self._encerrando:
+                return
+            if linha not in self.selecoes:
+                self._iniciar_formatos_automaticos()
                 return
             linha.consultando_formatos = False
             if resultado is not None and resultado.formatos:
@@ -714,6 +728,14 @@ class DownloadsPage(QWidget):
                 linha.atualizar_estado_formatos('Consulta falhou: ' + texto_seguro(str(motivo))[:220] +
                                                  ' A escolha anterior foi mantida; tente novamente.')
                 self._atualizar_resumo()
+            if automatico:
+                linha.formatos_automaticos_pendentes = False
+                linha.identificacao_pendente = False
+                linha.btn_editar.setEnabled(True)
+                linha.btn_capa.setEnabled(True)
+                linha.definir_preparacao(linha.preparacao)
+                linha.show()
+            self._iniciar_formatos_automaticos()
         try:
             EXECUTOR_FORMATOS.rodar(consultar_formatos_download, linha.pedido['resultado'], self.config,
                 ao_resultado=finalizar, ao_erro=lambda erro: finalizar(erro=erro))
@@ -1069,7 +1091,7 @@ class DownloadsPage(QWidget):
         if self._erro_recuperar:
             self.resumo.setText('Não foi possível recuperar Downloads salvos; dados anteriores foram preservados. ' + self._erro_recuperar[:180])
         elif not self._preparando:
-            self.resumo.setText(f'{len(self.selecoes) - identificando} na seleção · {identificando} identificando · '
+            self.resumo.setText(f'{len(self.selecoes) - identificando} na seleção · {identificando} identificando/consultando formatos · '
                                 f'{faltam} capa(s) a revisar · {pendentes} na fila · '
                                 f'{prontos} concluído(s) · {erros} erro(s)')
 

@@ -236,6 +236,16 @@ class RevisaoEditor(unittest.TestCase):
         self.assertIn('MusicBrainz + iTunes', self.dlg.lbl_revisao_ia.text())
         self.assertEqual(self.dlg.campos['artistas_participantes'].text(), '')
 
+    def test_janela_editor_pequena_tem_rolagem_e_salvar_visivel(self):
+        from PySide6.QtWidgets import QDialogButtonBox
+        self.dlg.resize(500, 400)
+        self.dlg.show(); self.app.processEvents()
+        self.assertLessEqual(self.dlg.minimumSizeHint().height(), 400)
+        self.assertGreater(self.dlg.area_edicao.verticalScrollBar().maximum(), 0)
+        salvar = self.dlg.botoes_edicao.button(QDialogButtonBox.Save)
+        self.assertTrue(salvar.isVisible())
+        self.assertLessEqual(salvar.mapTo(self.dlg, salvar.rect().bottomLeft()).y(), self.dlg.height())
+
     def test_copiar_sugestao_e_editar_qualquer_campo_nao_oculta_resumo(self):
         from PySide6.QtCore import Qt
         from PySide6.QtTest import QTest

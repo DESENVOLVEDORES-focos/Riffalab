@@ -26,11 +26,11 @@ class DialogoEditarMP3(DialogoEditarDados):
         self.capa_acao = 'manter'
         self.capa_dados = b''
         self.setWindowTitle('Editar dados e capa do MP3')
-        self.layout().itemAt(0).widget().setText(
+        self.aviso_edicao.setText(
             'Edite só o que deseja alterar. O áudio não será baixado nem recodificado. '
             'Ao salvar, uma cópia de segurança do arquivo original será guardada na mesma pasta. '
             'Se trocar o álbum, confira ano e faixa. As sugestões da IA e dos catálogos podem estar erradas; confira antes de salvar.')
-        formulario = self.layout().itemAt(1).layout()
+        formulario = self.formulario_edicao
         formulario.labelForField(self.campos['artista']).setText('Artista(s) no MP3')
         formulario.labelForField(self.campos['artistas_participantes']).setText('Acrescentar participações')
         self.campos['artistas_participantes'].setPlaceholderText('Opcional; artistas existentes ficam no campo acima')
@@ -44,7 +44,7 @@ class DialogoEditarMP3(DialogoEditarDados):
         self.btn_manter_capa.setEnabled(False)
         self.btn_manter_capa.clicked.connect(self._manter_capa)
         linha_capa.addWidget(self.btn_manter_capa)
-        self.layout().insertLayout(self.layout().count() - 1, linha_capa)
+        self.conteudo_edicao.addLayout(linha_capa)
         self.btn_rever_ia.setToolTip('Opcional. Envia título, artista, álbum e sua observação; o áudio e o caminho não são enviados.')
 
     def _manter_capa(self):

@@ -120,6 +120,17 @@ class EditorMP3UI(unittest.TestCase):
         dialogo.reject()
         self.assertEqual(self.arquivo.read_bytes(), antes)
 
+    def test_editor_mp3_pequeno_tem_capa_rolavel_e_salvar_visivel(self):
+        from PySide6.QtWidgets import QDialogButtonBox
+        dialogo = editar_mp3_dialog.DialogoEditarMP3(editar_mp3.abrir(self.arquivo), self.page)
+        dialogo.resize(500, 400)
+        dialogo.show(); _app.processEvents()
+        self.assertGreater(dialogo.area_edicao.verticalScrollBar().maximum(), 0)
+        self.assertTrue(dialogo.botoes_edicao.button(QDialogButtonBox.Save).isVisible())
+        dialogo.area_edicao.ensureWidgetVisible(dialogo.btn_capa_existente)
+        self.assertTrue(dialogo.btn_capa_existente.isVisible())
+        dialogo.close()
+
     def test_editar_mp3_mantem_sugestao_visivel_ao_copiar_e_colar(self):
         from PySide6.QtCore import Qt
         from PySide6.QtTest import QTest

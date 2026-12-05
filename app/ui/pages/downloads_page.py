@@ -195,6 +195,11 @@ class LinhaSelecao(QFrame):
         self.estado_formatos.setWordWrap(True)
         self.estado_formatos.setObjectName('dim')
         textos.addWidget(self.estado_formatos)
+        self.estado_download = QLabel('')
+        self.estado_download.setTextFormat(Qt.PlainText)
+        self.estado_download.setWordWrap(True)
+        self.estado_download.setObjectName('dim')
+        textos.addWidget(self.estado_download)
         layout.addLayout(textos, 1)
         formatos_layout = QVBoxLayout()
         formatos_layout.setSpacing(3)
@@ -294,15 +299,26 @@ class DialogoEditarDados(QDialog):
         self._campos_sugeridos = set()
         self.finished.connect(lambda _: setattr(self, '_revisao_ativa', False))
         self.setMinimumWidth(460)
-        raiz = QVBoxLayout(self)
+        janela = QVBoxLayout(self)
+        self.area_edicao = QScrollArea()
+        self.area_edicao.setWidgetResizable(True)
+        self.area_edicao.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        conteudo = QWidget()
+        raiz = QVBoxLayout(conteudo)
+        self.conteudo_edicao = raiz
+        self.area_edicao.setWidget(conteudo)
+        janela.addWidget(self.area_edicao, 1)
+        self.resize(560, 620)
         aviso = QLabel('Confira os dados: IA e catálogos podem errar. Título e artista definem '
                        'o nome do arquivo. Antes de preparar, campos vazios serão procurados; '
                        'apagar um valor conhecido o remove. Depois de preparar, apagar um campo o deixa vazio. '
                        'Se mudar título, artista ou álbum, a capa escolhida será preservada '
                        'para você conferir novamente.')
         aviso.setWordWrap(True)
+        self.aviso_edicao = aviso
         raiz.addWidget(aviso)
         formulario = QFormLayout()
+        self.formulario_edicao = formulario
         r = linha.pedido['resultado']
         meta = linha.preparacao.get('meta') if linha.preparacao else None
         edicao = linha.pedido.get('edicao') or {}
@@ -354,7 +370,8 @@ class DialogoEditarDados(QDialog):
         botoes.button(QDialogButtonBox.Cancel).setText('Cancelar')
         botoes.accepted.connect(self._validar)
         botoes.rejected.connect(self.reject)
-        raiz.addWidget(botoes)
+        self.botoes_edicao = botoes
+        janela.addWidget(botoes)
 
     def _pedir_nova_sugestao(self) -> None:
         if self._revisao_em_andamento:
@@ -903,12 +920,12 @@ class DownloadsPage(QWidget):
     def _proxima_capa(self) -> None:
         # Processa lotes já identificados sem recursão nem novas chamadas à IA.
         while (self._sem_capa_lote and self._a_preparar and
-               self._a_preparar[0].preparacao and
-               not self._a_preparar[0].preparacao.get('revisao_pendente')):
+               self._a_preparar[0].preparacao):
             item = self._a_preparar.pop(0)
             dados = dict(item.preparacao)
             dados['capa'] = CoverResult(observacao='Usuário escolheu não usar capa no lote')
             dados['capa_pendente'] = False
+            dados['revisao_pendente'] = False
             item.definir_preparacao(dados)
         if not self._a_preparar:
             self._preparando = False
@@ -1008,23 +1025,56 @@ class DownloadsPage(QWidget):
         self._cancelar_preparacao()
         QMessageBox.warning(self, 'Não foi possível buscar a capa', mensagem[:500])
 
+    @staticmethod
+    def _motivo_bloqueio(linha: LinhaSelecao) -> str:
+        if linha.identificacao_pendente:
+            return 'aguarde identificação e consulta de formatos'
+        if linha.consultando_formatos:
+            return 'aguarde a consulta de formatos'
+        if linha.preparacao is None:
+            return 'escolha uma capa ou prepare sem capa'
+        if linha.preparacao.get('revisao_pendente'):
+            return 'dados alterados: revise a capa novamente ou prepare sem capa'
+        if linha.preparacao.get('capa_pendente'):
+            return 'escolha uma capa ou prepare sem capa'
+        return ''
+
     def _baixar_selecionadas(self) -> None:
         selecionadas = [l for l in self.selecoes if l.check.isChecked() and not l.identificacao_pendente]
         if not selecionadas or self._preparando:
             return
-        if any(l.consultando_formatos for l in selecionadas):
-            self.mensagem.emit('Aguarde a consulta de formatos antes de baixar.')
-            return
-        if any(l.identificacao_pendente or l.preparacao is None or l.preparacao.get('revisao_pendente')
-               or l.preparacao.get('capa_pendente') for l in selecionadas):
-            self.mensagem.emit('Escolha ou revise as capas de todas as músicas selecionadas primeiro.')
-            return
+        bloqueadas = [(l, self._motivo_bloqueio(l)) for l in selecionadas]
+        bloqueadas = [(l, motivo) for l, motivo in bloqueadas if motivo]
+        prontas = [l for l in selecionadas if not self._motivo_bloqueio(l)]
+        if bloqueadas:
+            nomes = '\n'.join(f"• {l.nome.text()}: {motivo}" for l, motivo in bloqueadas[:8])
+            if len(bloqueadas) > 8:
+                nomes += f"\n• e mais {len(bloqueadas) - 8} música(s)."
+            mensagem = ('Algumas músicas ainda precisam de atenção:\n\n' + nomes +
+                '\n\nUse Escolher/Revisar capa ou Preparar selecionadas sem capa. '
+                'Para consultas em andamento, aguarde; você também pode desmarcar músicas.')
+            if not prontas:
+                QMessageBox.information(self, 'Ainda não é possível baixar', mensagem)
+                return
+            resposta = QMessageBox.question(self, 'Músicas pendentes', mensagem +
+                f'\n\nBaixar somente as {len(prontas)} música(s) prontas agora? '
+                'As demais continuarão na lista.', QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+            if resposta != QMessageBox.Yes:
+                return
+            # Um callback pode ter alterado a seleção durante o diálogo modal.
+            selecionadas = [l for l in prontas if l in self.selecoes and l.check.isChecked()
+                            and not self._motivo_bloqueio(l)]
+            if not selecionadas or self._preparando:
+                self._atualizar_resumo()
+                return
         for linha in selecionadas:
             capa = linha.preparacao['capa']
             if capa.ok and not Path(capa.caminho).is_file():
-                self.mensagem.emit('Uma capa não está mais disponível. Escolha-a novamente.')
+                nome = linha.nome.text()
                 linha.preparacao = None
                 self._atualizar_resumo()
+                QMessageBox.information(self, 'Capa indisponível',
+                    f'A capa de {nome} não está mais disponível. Escolha-a novamente ou prepare sem capa.')
                 return
         try:
             self.config.garantir_pasta_saida()
@@ -1078,13 +1128,13 @@ class DownloadsPage(QWidget):
         erros = sum(1 for l in self.linhas.values() if l.job.get("status") == "erro")
         identificando = sum(l.identificacao_pendente for l in self.selecoes)
         escolhidas = [l for l in self.selecoes if l.check.isChecked() and not l.identificacao_pendente]
-        faltam = sum(l.identificacao_pendente or l.preparacao is None or
-                     bool(l.preparacao.get('revisao_pendente') or l.preparacao.get('capa_pendente'))
-                     for l in escolhidas)
         self.btn_preparar.setEnabled(bool(escolhidas) and not self._preparando)
         self.btn_sem_capa.setEnabled(bool(escolhidas) and not self._preparando)
-        self.btn_baixar.setEnabled(bool(escolhidas) and not faltam and not self._preparando
-                                   and not any(l.consultando_formatos for l in escolhidas))
+        # O botão informa o motivo ou oferece baixar apenas as prontas.
+        self.btn_baixar.setEnabled(bool(escolhidas) and not self._preparando)
+        for linha in self.selecoes:
+            motivo = self._motivo_bloqueio(linha)
+            linha.estado_download.setText(('Pendente: ' + motivo) if motivo else 'Pronta para baixar')
         self.btn_baixar.setText(f'Baixar selecionadas ({len(escolhidas)})')
         for linha in self.selecoes:
             linha.setEnabled(not self._preparando)
@@ -1092,7 +1142,7 @@ class DownloadsPage(QWidget):
             self.resumo.setText('Não foi possível recuperar Downloads salvos; dados anteriores foram preservados. ' + self._erro_recuperar[:180])
         elif not self._preparando:
             self.resumo.setText(f'{len(self.selecoes) - identificando} na seleção · {identificando} identificando/consultando formatos · '
-                                f'{faltam} capa(s) a revisar · {pendentes} na fila · '
+                                f'{sum(bool(self._motivo_bloqueio(l)) for l in escolhidas)} selecionada(s) com pendências · {pendentes} na fila · '
                                 f'{prontos} concluído(s) · {erros} erro(s)')
 
     def _limpar(self) -> None:

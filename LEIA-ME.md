@@ -1,3 +1,5 @@
+> **Versão 0.11.10:** Downloads mostra o motivo das pendências e permite confirmar o download apenas das músicas prontas; o editor agora tem rolagem para telas menores. Veja [COMECE-AQUI.md](COMECE-AQUI.md).
+
 > **Versão 0.11.9:** ao adicionar músicas, formatos são consultados automaticamente antes da exibição em Downloads; o resumo da IA permanece visível durante a edição. Veja [COMECE-AQUI.md](COMECE-AQUI.md).
 
 > **Versão 0.11.8:** novos MP3s são salvos diretamente na pasta de saída, sem subpastas por artista ou álbum. Veja [COMECE-AQUI.md](COMECE-AQUI.md).

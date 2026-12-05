@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 from PySide6.QtGui import QImage
-from PySide6.QtWidgets import QApplication, QDialog
+from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 from app import estado_musicas
 from app.config import Config
 from app.db import Banco
@@ -75,7 +75,8 @@ class CapaPreservada(unittest.TestCase):
         self.assertEqual(prep['meta'].isrc, '')
         self.assertIsNone(prep['ident'])
         self.assertTrue(prep['revisao_pendente'])
-        self.assertFalse(self.page.btn_baixar.isEnabled())
+        self.assertTrue(self.page.btn_baixar.isEnabled())
+        self.assertIn('revise a capa', self.linha.estado_download.text())
         self.assertIn('revise', self.linha.detalhes.text())
         self.assertEqual(self.linha.btn_capa.text(), 'Revisar capa')
         _, _, restaurada = estado_musicas.desserializar_selecao(
@@ -83,10 +84,26 @@ class CapaPreservada(unittest.TestCase):
         self.assertEqual(restaurada['capa'].caminho, self.capa.caminho)
         self.assertTrue(restaurada['revisao_pendente'])
         self.linha.definir_preparacao(restaurada)
-        self.assertFalse(self.page.btn_baixar.isEnabled())
-        # Até chamadas diretas são bloqueadas, mesmo com o botão desativado.
-        with patch.object(self.fila, 'adicionar') as adicionar:
+        self.assertTrue(self.page.btn_baixar.isEnabled())
+        self.assertIn('revise a capa', self.linha.estado_download.text())
+        # Nenhuma música pendente é enfileirada sem confirmação de capa.
+        with patch.object(self.fila, 'adicionar') as adicionar, \
+             patch.object(downloads_page.QMessageBox, 'information') as aviso:
             self.page._baixar_selecionadas(); adicionar.assert_not_called()
+            self.assertIn('revise a capa', aviso.call_args.args[2])
+
+    def test_sem_capa_apos_edicao_funciona_offline_e_conserva_dados(self):
+        self.editar({'album':'Novo', 'genero':'Jazz'})
+        self.assertTrue(self.linha.preparacao['revisao_pendente'])
+        with patch.object(downloads_page.QMessageBox, 'question', return_value=QMessageBox.Yes), \
+             patch.object(downloads_page.EXECUTOR_GLOBAL, 'rodar', side_effect=AssertionError('não deve consultar rede')):
+            self.page._preparar_sem_capa()
+        prep = self.linha.preparacao
+        self.assertFalse(prep['revisao_pendente'])
+        self.assertFalse(prep['capa_pendente'])
+        self.assertFalse(prep['capa'].ok)
+        self.assertEqual((prep['meta'].album, prep['meta'].genero), ('Novo', 'Jazz'))
+        self.assertEqual(self.linha.estado_download.text(), 'Pronta para baixar')
 
     def test_titulo_e_artista_tambem_guardam_a_imagem(self):
         self.editar({'titulo':'Outra música', 'artista':'Outra pessoa', 'faixa':'2'})

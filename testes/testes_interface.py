@@ -619,7 +619,8 @@ class Interface(unittest.TestCase):
             self.janela.ir_para('downloads')
             self.assertEqual(len(downloads.selecoes), 2)
             downloads.selecoes[1].check.setChecked(False)
-            self.assertEqual(downloads.btn_baixar.isEnabled(), False)
+            self.assertTrue(downloads.btn_baixar.isEnabled())
+            self.assertIn('capa', downloads.selecoes[0].estado_download.text())
             dialogo_sem_capa = Mock()
             dialogo_sem_capa.exec.return_value = QDialog.Accepted
             dialogo_sem_capa.recusou = True
@@ -782,7 +783,8 @@ class Interface(unittest.TestCase):
             rodar.assert_not_called()
             linha.btn_verificar_formatos.click()
             self.assertTrue(linha.consultando_formatos)
-            self.assertFalse(pagina.btn_baixar.isEnabled())
+            self.assertTrue(pagina.btn_baixar.isEnabled())
+            self.assertIn('consulta de formatos', linha.estado_download.text())
             linha.btn_verificar_formatos.click()
             self.assertEqual(rodar.call_count, 1)
             chamada = rodar.call_args
@@ -1375,6 +1377,68 @@ class Interface(unittest.TestCase):
         self.assertEqual((restaurada['meta'].genero, restaurada['meta'].faixa), ('Jazz',8))
         self.assertIn('ano', restaurada['apagar_tags'])
         dialogo.deleteLater()
+
+    def test_botao_exibe_pendencias_e_oferece_baixar_somente_prontas(self):
+        from app.models import CoverResult, TrackMeta, TrackResult
+        from app.ui.pages import downloads_page
+        pagina = self.janela.pagina_downloads
+        for uid in ('pronta', 'sem capa', 'mudou'):
+            pagina.adicionar_selecao({'resultado': TrackResult(uid, 'ytdlp', uid, 'Artista')})
+        pronta, pendente, revisao = pagina.selecoes
+        pronta.definir_preparacao({'meta': TrackMeta(titulo='pronta', artista='Artista'),
+                                   'capa': CoverResult(), 'ident': None})
+        pendente.definir_preparacao({'meta': TrackMeta(titulo='sem capa', artista='Artista'),
+                                     'capa': CoverResult(), 'ident': None, 'capa_pendente': True})
+        revisao.definir_preparacao({'meta': TrackMeta(titulo='mudou', artista='Artista'),
+                                    'capa': CoverResult(), 'ident': None, 'revisao_pendente': True})
+        self.assertTrue(pagina.btn_baixar.isEnabled())
+        self.assertIn('escolha uma capa', pendente.estado_download.text())
+        self.assertIn('revise a capa', revisao.estado_download.text())
+        self.assertIn('2 selecionada(s) com pendências', pagina.resumo.text())
+        with patch.object(downloads_page.QMessageBox, 'question', return_value=QMessageBox.No) as pergunta, \
+             patch.object(self.janela.fila, 'adicionar') as add:
+            pagina.btn_baixar.click()
+            add.assert_not_called()
+            texto = pergunta.call_args.args[2]
+            self.assertIn('sem capa', texto); self.assertIn('mudou', texto)
+        with patch.object(downloads_page.QMessageBox, 'question', return_value=QMessageBox.Yes), \
+             patch.object(self.janela.fila, 'adicionar') as add:
+            pagina.btn_baixar.click()
+            add.assert_called_once()
+            self.assertEqual(add.call_args.args[0].uid, 'pronta')
+        self.assertEqual([l.pedido['resultado'].uid for l in pagina.selecoes], ['sem capa', 'mudou'])
+        self.assertTrue(pendente.check.isChecked())
+
+    def test_todas_pendentes_nao_iniciam_e_explicam_o_que_fazer(self):
+        from app.models import TrackResult
+        from app.ui.pages import downloads_page
+        pagina = self.janela.pagina_downloads
+        pagina.adicionar_selecao({'resultado': TrackResult('a', 'ytdlp', 'Canção', 'Pessoa')})
+        self.assertTrue(pagina.btn_baixar.isEnabled())
+        with patch.object(downloads_page.QMessageBox, 'information') as aviso, \
+             patch.object(self.janela.fila, 'adicionar') as add:
+            pagina.btn_baixar.click()
+            add.assert_not_called()
+            self.assertIn('Canção', aviso.call_args.args[2])
+            self.assertIn('Preparar selecionadas sem capa', aviso.call_args.args[2])
+        self.assertEqual(len(pagina.selecoes), 1)
+
+    def test_revalidar_apos_confirmacao_nao_inicia_item_que_mudou(self):
+        from app.models import TrackResult, TrackMeta, CoverResult
+        from app.ui.pages import downloads_page
+        pagina = self.janela.pagina_downloads
+        for uid in ('pronta', 'pendente'):
+            pagina.adicionar_selecao({'resultado': TrackResult(uid, 'ytdlp', uid)})
+        pronta = pagina.selecoes[0]
+        pronta.definir_preparacao({'meta': TrackMeta(titulo='pronta'), 'capa': CoverResult(), 'ident': None})
+        def resposta(*args):
+            pronta.preparacao['revisao_pendente'] = True
+            return QMessageBox.Yes
+        with patch.object(downloads_page.QMessageBox, 'question', side_effect=resposta), \
+             patch.object(self.janela.fila, 'adicionar') as add:
+            pagina.btn_baixar.click()
+            add.assert_not_called()
+        self.assertEqual(len(pagina.selecoes), 2)
 
     def test_mudar_identidade_exige_revisao_e_nao_herda_faixa_antiga(self):
         from app.models import CoverResult, TrackMeta, TrackResult
